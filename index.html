@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cámara + Overlay</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<h1>Cámara + Overlay</h1>
+
+<div id="video-container">
+    <video id="cameraStream" autoplay playsinline muted></video>
+    <div class="overlay">
+        <img id="overlayImg" alt="Overlay">
+    </div>
+</div>
+
+<div class="controls">
+    <input type="file" id="fileInput" accept="image/*">
+
+    <label>Horizontal <span id="xVal">50</span>%</label>
+    <input type="range" id="posX" min="0" max="100" value="50">
+
+    <label>Vertical <span id="yVal">50</span>%</label>
+    <input type="range" id="posY" min="0" max="100" value="50">
+
+    <label>Opacidad <span id="oVal">50</span>%</label>
+    <input type="range" id="opacity" min="0" max="100" value="50">
+
+    <label>Tamaño <span id="sVal">60</span>%</label>
+    <input type="range" id="size" min="10" max="200" value="60">
+</div>
+
+<button id="captureBtn">📸 Capturar</button>
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+const video = document.getElementById('cameraStream');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const img = document.getElementById('overlayImg');
+const fileInput = document.getElementById('fileInput');
+
+const posX = document.getElementById('posX');
+const posY = document.getElementById('posY');
+const opacity = document.getElementById('opacity');
+const size = document.getElementById('size');
+
+// --- Cámara ---
+navigator.mediaDevices.getUserMedia({
+    video: { facingMode: "environment" }
+}).then(stream => { video.srcObject = stream; })
+  .catch(err => alert('Error cámara: ' + err.message));
+
+// --- Cargar imagen ---
+fileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    img.src = URL.createObjectURL(file);
+    img.style.display = 'block';
+    update();
+});
+
+// --- Controles ---
+function update() {
+    if (!img.src) return;
+    img.style.left = posX.value + '%';
+    img.style.top = posY.value + '%';
+    img.style.opacity = opacity.value / 100;
+    img.style.maxWidth = size.value + '%';
+    img.style.maxHeight = size.value + '%';
+    document.getElementById('xVal').textContent = posX.value;
+    document.getElementById('yVal').textContent = posY.value;
+    document.getElementById('oVal').textContent = opacity.value;
+    document.getElementById('sVal').textContent = size.value;
+}
+
+[posX, posY, opacity, size].forEach(el => el.addEventListener('input', update));
+
+// --- Arrastre táctil ---
+let dragging = false, sx, sy, ix, iy;
+
+img.addEventListener('touchstart', e => {
+    dragging = true;
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    const r = img.getBoundingClientRect();
+    const c = document.getElementById('video-container').getBoundingClientRect();
+    ix = (r.left - c.left + r.width / 2) / c.width * 100;
+    iy = (r.top - c.top + r.height / 2) / c.height * 100;
+}, { passive: true });
+
+img.addEventListener('touchmove', e => {
+    if (!dragging) return;
+    e.preventDefault();
+    const c = document.getElementById('video-container').getBoundingClientRect();
+    const dx = (e.touches[0].clientX - sx) / c.width * 100;
+    const dy = (e.touches[0].clientY - sy) / c.height * 100;
+    posX.value = Math.max(0, Math.min(100, ix + dx));
+    posY.value = Math.max(0, Math.min(100, iy + dy));
+    update();
+}, { passive: false });
+
+img.addEventListener('touchend', () => dragging = false);
+
+// --- Capturar ---
+document.getElementById('captureBtn').addEventListener('click', () => {
+    if (!img.src) { alert('Carga una imagen primero'); return; }
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    ctx.globalAlpha = opacity.value / 100;
+    const s = size.value / 100;
+    const w = canvas.width * s;
+    const h = canvas.height * s;
+    const x = (posX.value / 100) * canvas.width - w / 2;
+    const y = (posY.value / 100) * canvas.height - h / 2;
+    ctx.drawImage(img, x, y, w, h);
+    ctx.globalAlpha = 1;
+
+    const link = document.createElement('a');
+    link.download = 'foto.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+});
+</script>
+
+</body>
+</html>
